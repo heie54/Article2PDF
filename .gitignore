@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+core-node/node_modules/
+
+# Build output
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Tauri / Rust local artifacts
+src-tauri/.tauri/
+*.pdb
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Agent memory and planning artifacts unrelated to source
+.omc/
+.codex/
+docs/superpowers/
+
+# Runtime PDF exports, temporary HTML, Edge profiles, and export logs
+pdf/
+
+# Test logs and reports
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+test-results/
+coverage/
+playwright-report/
+
+# Test screenshots and temporary visual diagnostics
+*-shot.png
+after-export*.png
+window-shot.png
+screenshots/
+test-screenshots/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
