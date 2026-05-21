@@ -1,137 +1,73 @@
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::AppHandle;
 
-use crate::models::{AppError, ArticleDocument, FormattingSettings};
+use crate::export_utils::{ensure_parent_dir, prompt_save_file};
+use crate::export_validation::{
+    validate_article_for_export, validate_format, validate_save_path, validate_settings,
+};
+use crate::models::{AppError, ArticleDocument, ExportOutcome, FormattingSettings};
 use crate::node_core;
 
-const PDF_DIR_NAME: &str = "pdf";
 const TEMP_HTML_DIR_NAME: &str = ".article2pdf-temp";
 
 pub fn export_pdf(
     app: AppHandle,
     article: ArticleDocument,
     settings: FormattingSettings,
-) -> Result<String, AppError> {
-    let project_root = project_root();
-    let _ = append_export_log(&project_root, "export started");
-    let html = node_core::generate_clean_html(article.clone(), settings)?;
-    let _ = append_export_log(&project_root, "clean html generated");
-    let output_path = unique_pdf_output_path(&pdf_output_path(&project_root, &article.title));
-    let pdf_dir = output_path.parent().ok_or_else(|| {
+) -> Result<ExportOutcome, AppError> {
+    validate_format("pdf")?;
+    validate_article_for_export(&article)?;
+    validate_settings(&settings)?;
+
+    let Some(output_path) = prompt_save_file(&article.title, "pdf", "PDF file")? else {
+        return Ok(ExportOutcome::cancelled("pdf", "已取消 PDF 导出。"));
+    };
+    validate_save_path(&output_path, "pdf")?;
+    ensure_parent_dir(&output_path)?;
+
+    let html = node_core::generate_clean_html(article, settings).map_err(|error| {
         AppError::new(
-            "EXPORT_PATH_ERROR",
-            "Could not resolve the project pdf directory.",
-            Some(output_path.display().to_string()),
+            "PDF_HTML_GENERATION_ERROR",
+            "PDF 导出前的临时 HTML 生成失败。可以尝试先导出 HTML 检查内容。",
+            Some(format!("{}: {:?}", error.message, error.details)),
         )
     })?;
 
-    fs::create_dir_all(pdf_dir).map_err(|error| {
-        let _ = append_export_log(&project_root, &format!("create pdf dir failed: {error}"));
-        AppError::new(
-            "EXPORT_DIR_ERROR",
-            "Could not create the project pdf directory.",
-            Some(error.to_string()),
-        )
-    })?;
-
-    let temp_dir = pdf_dir.join(TEMP_HTML_DIR_NAME);
+    let temp_dir = output_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(TEMP_HTML_DIR_NAME);
     fs::create_dir_all(&temp_dir).map_err(|error| {
-        let _ = append_export_log(&project_root, &format!("create temp dir failed: {error}"));
         AppError::new(
             "EXPORT_TEMP_ERROR",
-            "Could not create the temporary HTML directory.",
+            "无法创建 PDF 临时目录，请检查保存位置权限。",
             Some(error.to_string()),
         )
     })?;
 
     let html_path = temp_dir.join(format!("{}.html", timestamp_millis()));
     fs::write(&html_path, html).map_err(|error| {
-        let _ = append_export_log(&project_root, &format!("write temp html failed: {error}"));
         AppError::new(
             "EXPORT_TEMP_ERROR",
-            "Could not write temporary clean HTML.",
+            "无法写入 PDF 临时 HTML 文件，请检查保存位置权限。",
             Some(error.to_string()),
         )
     })?;
-    let _ = append_export_log(
-        &project_root,
-        &format!("temporary clean html: {}", html_path.display()),
-    );
 
     let result = print_clean_html_to_pdf(&app, &html_path, &output_path);
     let _ = fs::remove_file(&html_path);
-    if let Err(error) = result {
-        let _ = append_export_log(
-            &project_root,
-            &format!(
-                "export failed: code={} message={} details={:?}",
-                error.code, error.message, error.details
-            ),
-        );
-        return Err(error);
-    }
+    let _ = fs::remove_dir_all(temp_dir.join("edge-profile"));
+    let _ = fs::remove_dir(&temp_dir);
+    result?;
 
-    let _ = append_export_log(
-        &project_root,
-        &format!("pdf created: {}", output_path.display()),
-    );
-    Ok(output_path.display().to_string())
-}
-
-fn project_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-fn pdf_output_path(project_root: &Path, title: &str) -> PathBuf {
-    project_root
-        .join(PDF_DIR_NAME)
-        .join(suggested_file_name(title))
-}
-
-fn suggested_file_name(title: &str) -> String {
-    let clean: String = title
-        .chars()
-        .map(|ch| match ch {
-            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            ch if ch.is_control() => '_',
-            _ => ch,
-        })
-        .take(80)
-        .collect();
-
-    if clean.trim().is_empty() {
-        "article.pdf".to_string()
-    } else {
-        format!("{}.pdf", clean.trim())
-    }
-}
-
-fn unique_pdf_output_path(base: &Path) -> PathBuf {
-    if !base.exists() {
-        return base.to_path_buf();
-    }
-
-    let stem = base
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .unwrap_or("article");
-    let parent = base.parent().unwrap_or_else(|| Path::new("."));
-
-    for index in 1..1000 {
-        let candidate = parent.join(format!("{stem}-{index}.pdf"));
-        if !candidate.exists() {
-            return candidate;
-        }
-    }
-
-    parent.join(format!("{stem}-{}.pdf", timestamp_millis()))
+    Ok(ExportOutcome::success(
+        "pdf",
+        output_path.display().to_string(),
+        "PDF 导出成功。",
+    ))
 }
 
 fn timestamp_millis() -> u128 {
@@ -139,21 +75,6 @@ fn timestamp_millis() -> u128 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis()
-}
-
-fn export_log_path(project_root: &Path) -> PathBuf {
-    project_root.join(PDF_DIR_NAME).join("export.log")
-}
-
-fn append_export_log(project_root: &Path, message: &str) -> std::io::Result<()> {
-    let pdf_dir = project_root.join(PDF_DIR_NAME);
-    fs::create_dir_all(&pdf_dir)?;
-    let line = format!("[{}] {}\n", timestamp_millis(), message);
-    fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(export_log_path(project_root))?
-        .write_all(line.as_bytes())
 }
 
 #[cfg(windows)]
@@ -168,20 +89,15 @@ fn print_clean_html_to_pdf(
     let edge = find_edge_executable().ok_or_else(|| {
         AppError::new(
             "EDGE_NOT_FOUND",
-            "Could not find Microsoft Edge for PDF export.",
+            "未找到 Microsoft Edge，无法导出 PDF。可以先尝试导出 HTML。",
             None,
         )
     })?;
-    let project_root = project_root();
-    let _ = append_export_log(
-        &project_root,
-        &format!("edge executable: {}", edge.display()),
-    );
 
     let file_url = tauri::Url::from_file_path(html_path).map_err(|_| {
         AppError::new(
             "EXPORT_FILE_URL_ERROR",
-            "Could not convert clean HTML path to a file URL.",
+            "无法把临时 HTML 路径转换为可打印地址。可以先尝试导出 HTML。",
             Some(html_path.display().to_string()),
         )
     })?;
@@ -204,46 +120,38 @@ fn print_clean_html_to_pdf(
         .arg(file_url.as_str());
     hide_console_window(&mut edge_command);
 
-    let mut child = edge_command.spawn()
-        .map_err(|error| {
-            let _ = append_export_log(&project_root, &format!("edge start failed: {error}"));
-            AppError::new(
-                "EDGE_PRINT_START_ERROR",
-                "Could not start Microsoft Edge PDF export.",
-                Some(error.to_string()),
-            )
-        })?;
+    let mut child = edge_command.spawn().map_err(|error| {
+        AppError::new(
+            "EDGE_PRINT_START_ERROR",
+            "无法启动 Microsoft Edge PDF 导出。可以先尝试导出 HTML。",
+            Some(error.to_string()),
+        )
+    })?;
 
     let deadline = SystemTime::now() + Duration::from_secs(60);
     loop {
         if let Some(status) = child.try_wait().map_err(|error| {
             AppError::new(
                 "EDGE_PRINT_WAIT_ERROR",
-                "Could not wait for Microsoft Edge PDF export.",
+                "等待 Microsoft Edge PDF 导出时失败。可以先尝试导出 HTML。",
                 Some(error.to_string()),
             )
         })? {
             if !status.success() {
-                let _ = append_export_log(
-                    &project_root,
-                    &format!("edge exited with failure: {status}"),
-                );
                 return Err(AppError::new(
                     "EDGE_PRINT_FAILED",
-                    "Microsoft Edge PDF export failed.",
+                    "Microsoft Edge PDF 渲染失败。可以尝试导出 HTML 后用浏览器打印。",
                     Some(status.to_string()),
                 ));
             }
-            let _ = append_export_log(&project_root, &format!("edge exited: {status}"));
             break;
         }
 
         if SystemTime::now() > deadline {
             let _ = child.kill();
-            let _ = append_export_log(&project_root, "edge export timed out");
             return Err(AppError::new(
                 "EDGE_PRINT_TIMEOUT",
-                "Timed out while Microsoft Edge was exporting the PDF.",
+                "PDF 渲染超时。图片资源可能加载较慢，可以尝试导出 HTML。",
                 Some(output_path.display().to_string()),
             ));
         }
@@ -251,16 +159,41 @@ fn print_clean_html_to_pdf(
         thread::sleep(Duration::from_millis(250));
     }
 
-    if output_path.exists() {
-        let _ = append_export_log(&project_root, "output file exists after edge export");
+    if wait_for_pdf_file(output_path, Duration::from_secs(10)) {
         Ok(())
     } else {
-        let _ = append_export_log(&project_root, "edge finished but output file is missing");
         Err(AppError::new(
             "PDF_NOT_CREATED",
-            "The PDF export command finished but no PDF file was created.",
+            "PDF 渲染结束但文件未生成，请检查保存路径是否可写或文件是否被占用。",
             Some(output_path.display().to_string()),
         ))
+    }
+}
+
+fn wait_for_pdf_file(path: &Path, timeout: Duration) -> bool {
+    let deadline = SystemTime::now() + timeout;
+    let mut last_len = None;
+    let mut stable_ticks = 0;
+
+    loop {
+        if let Ok(metadata) = fs::metadata(path) {
+            let len = metadata.len();
+            if len > 0 && Some(len) == last_len {
+                stable_ticks += 1;
+                if stable_ticks >= 2 {
+                    return true;
+                }
+            } else {
+                stable_ticks = 0;
+                last_len = Some(len);
+            }
+        }
+
+        if SystemTime::now() > deadline {
+            return false;
+        }
+
+        std::thread::sleep(Duration::from_millis(200));
     }
 }
 
@@ -294,7 +227,7 @@ fn print_clean_html_to_pdf(
 ) -> Result<(), AppError> {
     Err(AppError::new(
         "WEBVIEW2_UNSUPPORTED_PLATFORM",
-        "PDF export currently requires Windows WebView2.",
+        "PDF 导出当前需要 Windows 和 Microsoft Edge。",
         None,
     ))
 }
@@ -302,13 +235,14 @@ fn print_clean_html_to_pdf(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
-    fn output_path_uses_project_pdf_directory() {
-        let root = Path::new("D:\\rust_program\\Article2PDF");
-        let path = pdf_output_path(root, "A/B:C*D?");
+    fn wait_for_pdf_file_returns_true_for_existing_nonempty_file() {
+        let path = std::env::temp_dir().join(format!("article2pdf-test-{}.pdf", timestamp_millis()));
+        fs::write(&path, b"%PDF-1.7\n").unwrap();
 
-        assert_eq!(path, root.join("pdf").join("A_B_C_D_.pdf"));
+        assert!(wait_for_pdf_file(&path, Duration::from_secs(1)));
+
+        let _ = fs::remove_file(path);
     }
 }

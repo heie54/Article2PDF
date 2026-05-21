@@ -1,0 +1,81 @@
+export const DEFAULT_FORMATTING_SETTINGS = {
+  templateId: 'standard-reading',
+  pageSize: 'A4',
+  marginSize: 'medium',
+  fontFamily: 'system',
+  fontSize: 16,
+  lineHeight: 1.7,
+  keepImages: true,
+  showSourceUrl: true,
+  showExportTime: true,
+  paragraphSpacing: 'standard',
+  firstLineIndent: false,
+  contentWidth: 'standard',
+  centerTitle: false,
+  showExcerpt: false,
+  monochrome: false,
+  showHeader: false,
+  headerContent: 'title',
+  showFooter: false,
+  footerContent: 'page-number',
+  pageNumberMode: 'none',
+  imageMaxWidth: 'fit',
+  imageAlign: 'center',
+  showCaptions: true,
+  imageSpacing: 'standard',
+  imageFailureMode: 'hide',
+};
+
+const ALLOWED = {
+  templateId: ['standard-reading', 'compact-print', 'archive-clean'],
+  pageSize: ['A4'],
+  marginSize: ['small', 'medium', 'large'],
+  fontFamily: ['system', 'microsoft-yahei', 'simsun'],
+  fontSize: [14, 16, 18, 20],
+  lineHeight: [1.5, 1.7, 2],
+  paragraphSpacing: ['compact', 'standard', 'wide'],
+  contentWidth: ['narrow', 'standard', 'wide'],
+  headerContent: ['title', 'site', 'blank'],
+  footerContent: ['page-number', 'source-url', 'export-time', 'page-source', 'page-export-time'],
+  pageNumberMode: ['none', 'simple', 'current-total'],
+  imageMaxWidth: ['small', 'medium', 'large', 'fit'],
+  imageAlign: ['left', 'center', 'right'],
+  imageSpacing: ['compact', 'standard', 'wide'],
+  imageFailureMode: ['hide', 'placeholder'],
+};
+
+export function normalizeFormattingSettings(settings = {}) {
+  const merged = { ...DEFAULT_FORMATTING_SETTINGS, ...settings };
+  return {
+    ...merged,
+    templateId: allowedValue('templateId', merged.templateId),
+    pageSize: allowedValue('pageSize', merged.pageSize),
+    marginSize: allowedValue('marginSize', merged.marginSize),
+    fontFamily: allowedValue('fontFamily', merged.fontFamily),
+    fontSize: allowedValue('fontSize', Number(merged.fontSize)),
+    lineHeight: allowedValue('lineHeight', Number(merged.lineHeight)),
+    keepImages: Boolean(merged.keepImages),
+    showSourceUrl: Boolean(merged.showSourceUrl),
+    showExportTime: Boolean(merged.showExportTime),
+    paragraphSpacing: allowedValue('paragraphSpacing', merged.paragraphSpacing),
+    firstLineIndent: Boolean(merged.firstLineIndent),
+    contentWidth: allowedValue('contentWidth', merged.contentWidth),
+    centerTitle: Boolean(merged.centerTitle),
+    showExcerpt: Boolean(merged.showExcerpt),
+    monochrome: Boolean(merged.monochrome),
+    showHeader: Boolean(merged.showHeader),
+    headerContent: allowedValue('headerContent', merged.headerContent),
+    showFooter: Boolean(merged.showFooter),
+    footerContent: allowedValue('footerContent', merged.footerContent),
+    pageNumberMode: allowedValue('pageNumberMode', merged.pageNumberMode),
+    imageMaxWidth: allowedValue('imageMaxWidth', merged.imageMaxWidth),
+    imageAlign: allowedValue('imageAlign', merged.imageAlign),
+    showCaptions: Boolean(merged.showCaptions),
+    imageSpacing: allowedValue('imageSpacing', merged.imageSpacing),
+    imageFailureMode: allowedValue('imageFailureMode', merged.imageFailureMode),
+  };
+}
+
+function allowedValue(key, value) {
+  return ALLOWED[key].includes(value) ? value : DEFAULT_FORMATTING_SETTINGS[key];
+}

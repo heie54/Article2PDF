@@ -4,7 +4,7 @@ use std::process::Command;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-use crate::models::{AppError, ArticleDocument, FormattingSettings, NodeEnvelope};
+use crate::models::{AppError, ArticleDocument, ArticleTemplateInfo, FormattingSettings, NodeEnvelope};
 
 pub fn extract_article(url: String) -> Result<ArticleDocument, AppError> {
     run_node("extract", json!({ "url": url }))
@@ -15,6 +15,14 @@ pub fn generate_clean_html(
     settings: FormattingSettings,
 ) -> Result<String, AppError> {
     run_node("html", json!({ "article": article, "settings": settings }))
+}
+
+pub fn generate_markdown(article: ArticleDocument) -> Result<String, AppError> {
+    run_node("markdown", json!({ "article": article }))
+}
+
+pub fn list_templates() -> Result<Vec<ArticleTemplateInfo>, AppError> {
+    run_node("templates", json!({}))
 }
 
 fn run_node<T: DeserializeOwned>(command: &str, payload: serde_json::Value) -> Result<T, AppError> {

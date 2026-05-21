@@ -2,7 +2,8 @@
 import { readFile } from 'node:fs/promises';
 import { fetchHtml } from './fetcher/index.js';
 import { extractArticleFromHtml } from './extractor/index.js';
-import { generateCleanHtml } from './template/index.js';
+import { generateMarkdown } from './markdown/index.js';
+import { generateCleanHtml, getArticleTemplates } from './template/index.js';
 
 async function main() {
   const [command, payload] = process.argv.slice(2);
@@ -25,6 +26,17 @@ async function main() {
   if (command === 'html') {
     const { article, settings } = JSON.parse(payload ?? '{}');
     writeJson({ ok: true, data: generateCleanHtml(article, settings) });
+    return;
+  }
+
+  if (command === 'templates') {
+    writeJson({ ok: true, data: getArticleTemplates() });
+    return;
+  }
+
+  if (command === 'markdown') {
+    const { article } = JSON.parse(payload ?? '{}');
+    writeJson({ ok: true, data: generateMarkdown(article) });
     return;
   }
 
