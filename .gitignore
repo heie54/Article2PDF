@@ -7,6 +7,20 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 
+# Release staging and packaged binaries
+release/
+releases/
+*.msi
+*.msix
+*.appx
+*.appxbundle
+*-setup.exe
+*.zip
+*.7z
+*.tar
+*.tar.gz
+SHA256SUMS.txt
+
 # Tauri / Rust local artifacts
 src-tauri/.tauri/
 *.pdb
@@ -19,10 +33,17 @@ src-tauri/.tauri/
 # Agent memory and planning artifacts unrelated to source
 .omc/
 .codex/
+.claude/
+.cursor/
+.continue/
+.aider*
+.ai/
+.agent/
 docs/superpowers/
 
 # Runtime PDF exports, temporary HTML, Edge profiles, and export logs
 pdf/
+.article2pdf-temp/
 
 # Test logs and reports
 *.log
@@ -47,3 +68,7 @@ Thumbs.db
 Desktop.ini
 .idea/
 .vscode/
+*.tmp
+*.temp
+*.bak
+*~
