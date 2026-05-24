@@ -187,3 +187,32 @@ test('applies image display settings to generated html', () => {
   assert.match(html, /img\[src=""], img:not\(\[src]\) \{ display: none; \}/);
   assert.match(html, /figcaption \{ display: none;/);
 });
+
+test('keeps wide tables printable inside the clean article page', () => {
+  const html = generateCleanHtml(
+    {
+      ...article,
+      contentHtml: `
+        <table style="width: 1280px">
+          <colgroup><col style="width: 240px"><col style="width: 240px"></colgroup>
+          <tr>
+            <th style="white-space: nowrap">Very long schedule column header</th>
+            <th>Another long schedule column header</th>
+          </tr>
+          <tr>
+            <td style="white-space: nowrap">This cell used to force the table wider than A4.</td>
+            <td>Clean exports should wrap this content instead of clipping the right side.</td>
+          </tr>
+        </table>
+      `,
+    },
+    {
+      ...baseSettings,
+      keepImages: true,
+    }
+  );
+
+  assert.match(html, /article table \{[^}]*width: 100% !important;[^}]*max-width: 100% !important;[^}]*table-layout: fixed;/s);
+  assert.match(html, /article col,\s*article colgroup \{[^}]*width: auto !important;/s);
+  assert.match(html, /article td,\s*article th \{[^}]*width: auto !important;[^}]*white-space: normal !important;[^}]*overflow-wrap: anywhere;/s);
+});

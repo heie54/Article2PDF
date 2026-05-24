@@ -129,8 +129,10 @@ export function baseCss(settings, overrides = {}) {
     figcaption { color: ${metaColor}; font-size: 0.9em; text-align: center; }
     ${captionCss}
     blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid ${borderColor}; color: ${monochrome ? '#111827' : '#4b5563'}; }
-    table { width: 100%; border-collapse: collapse; }
-    td, th { border: 1px solid ${borderColor}; padding: 6px 8px; }
+    article table { width: 100% !important; max-width: 100% !important; border-collapse: collapse; table-layout: fixed; font-size: 0.92em; line-height: 1.45; page-break-inside: auto; }
+    article col, article colgroup { width: auto !important; }
+    article td, article th { width: auto !important; min-width: 0 !important; max-width: none !important; border: 1px solid ${borderColor}; padding: 6px 8px; vertical-align: top; white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; }
+    article tr { page-break-inside: avoid; }
   `;
 }
 
